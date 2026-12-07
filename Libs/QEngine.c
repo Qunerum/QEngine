@@ -14,6 +14,7 @@
 #define QEngine_Memory
 #define QEngine_IO
 #define QEngine_Text
+#define QEngine_Physics2D
 #include "QEngine.h"
 
 #include "qsound.h"
@@ -24,6 +25,7 @@
 #include <stdarg.h>
 #include <sys/stat.h>
 #include <dirent.h>
+#include <time.h>
 // = = = = = MEMORY = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = =
 void *qMalloc(const uint size) { return malloc(size); }
 void *qRealloc(void *ptr, const uint size) { return realloc(ptr, size); }
@@ -101,7 +103,6 @@ state formatText(char* to, const uint length, const char* format, ...) {
 	return written;
 }
 
-static Scene actualScene;
 static Vector2 getPos(const Vector2 pos, const qeAlignMode align) {
 	Vector2 v = pos;
 	const float w = qgGetWidth() * 0.5f, h = qgGetHeight() * 0.5f;
@@ -118,16 +119,28 @@ static Vector2 getPos(const Vector2 pos, const qeAlignMode align) {
 	}
 	return v;
 }
-static void qeInit() {
-	print("Application was made in QEngine v%i.%i.%i\n", QENGINE_VERSION_MAJOR, QENGINE_VERSION_MINOR, QENGINE_VERSION_PATCH);
-	if (actualScene.init) actualScene.init();
+static struct timespec ts;
+static double getTimeSec() {
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
 }
+
+static Scene actualScene;
 static state isCaps = false, inputOn = false;
 static char qinput[MAX_INPUT + 1];
 static uint inputLen = 0, userMax = MAX_INPUT;
 static Vector2 prevMP = V2_Zero, deltaMP = V2_Zero;
 static Camera _camera = (Camera){V3_Zero, V3_Zero, 60};
+static double lastTime = 0.0, physicTimer = 0.0, deltaTime = 0.0;
 
+double getDeltaTime() { return deltaTime; }
+
+static void qeInit() {
+	print("Application was made in QEngine v%i.%i.%i\n", QENGINE_VERSION_MAJOR, QENGINE_VERSION_MINOR, QENGINE_VERSION_PATCH);
+	if (actualScene.init) actualScene.init();
+	lastTime = getTimeSec();
+}
+static void updatePhysics2D();
 static void qeUpdate() {
 	while (_camera.rotation.x > 180.0f)  _camera.rotation.x -= 360.0f;
 	while (_camera.rotation.x < -180.0f) _camera.rotation.x += 360.0f;
@@ -135,7 +148,6 @@ static void qeUpdate() {
 	while (_camera.rotation.y < -180.0f) _camera.rotation.y += 360.0f;
 	const Vector3 dir = Vector3_Add(qRotationToDir(_camera.rotation), _camera.position);
 	qgSetCamera(*(QV3*)&_camera.position, *(QV3*)&dir, _camera.fov);
-
 	if (onKeyDown(KEY_CAPSLOCK)) isCaps = !isCaps;
 	const char c = getPressedKey();
 	if (c && inputOn) {
@@ -149,10 +161,21 @@ static void qeUpdate() {
 			inputLen++;
 		}
 	}
+	const double curTime = getTimeSec();
+	deltaTime = curTime - lastTime;
+	lastTime = curTime;
+
 	const Vector2 mp = getCursorPosition();
 	deltaMP = Vector2_Sub(mp, prevMP);
 	prevMP = mp;
+
 	if (actualScene.update) actualScene.update();
+	physicTimer += deltaTime;
+	while (physicTimer >= QENGINE_PHYSIC_FIXED_DELTA) {
+		if (actualScene.fixedUpdate) actualScene.fixedUpdate();
+		updatePhysics2D();
+		physicTimer -= QENGINE_PHYSIC_FIXED_DELTA;
+	}
 }
 int initEngineProject(const Scene scene) {
 	#ifdef QEngine_Audio
@@ -168,7 +191,6 @@ int initEngineProject(const Scene scene) {
 }
 void setScene(const Scene scene) { actualScene = scene; }
 // = = = = = CAMERA = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = =
-
 uint getWidth() { return qgGetWidth(); }
 uint getHeight() { return qgGetHeight(); }
 Camera getCamera() { return _camera; }
@@ -280,9 +302,9 @@ state getKeyState(const uint keyCode) {
 state onKeyDown(const uint keyCode) { return qgOnKey(keyCode); }
 typedef struct { char normal, shifted; } KeyMap;
 static const KeyMap keymap[] = {
-	{ '0', ')' }, { '1', '!' }, { '2', '@' }, { '3', '#' }, { '4', '$' }, { '5', '%' }, { '6', '^' },
-	{ '7', '&' }, { '8', '*' }, { '9', '(' }, { '\'', '"'}, { ',', '<' }, { '-', '_' }, { '.', '>'  },
-	{ '/', '?' }, { ';', ':' }, { '=', '+' }, { '[', '{'  }, { '\\', '|'}, { ']', '}' }, { '`', '~' }
+	{ '0',')' }, { '1','!' }, { '2','@' }, { '3','#' }, { '4','$' }, { '5','%' }, { '6','^' },
+	{ '7','&' }, { '8','*' }, { '9','(' }, { '\'','"'}, { ',','<' }, { '-','_' }, { '.','>'  },
+	{ '/','?' }, { ';',':' }, { '=','+' }, { '[','{'  }, { '\\','|'}, { ']','}' }, { '`','~' }
 };
 static const uint mapSize = sizeof(keymap) / sizeof(KeyMap);
 char getPressedKey() {
@@ -305,3 +327,90 @@ Vector2 getCursorPosition() {
 }
 Vector2 getMouseDelta() { return deltaMP; }
 void setCursorState(const CursorState state) { qgSetCursorState((QgCursorState)state); }
+// = = = = = PHYSICS 2D = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = =
+static QePhysicBody2D* bodies2D[QENGINE_PHYSIC2D_OBJECT_COUNT];
+static uint32 bodiesCount2D = 0;
+
+static void resolvePhysic2D(QePhysicBody2D* a, QePhysicBody2D* b) {
+	if (!a || !b || b == a) return;
+	if (a->isStatic && b->isStatic) return;
+	const float
+		halfAx = a->size.x * 0.5f,
+		halfAy = a->size.y * 0.5f,
+		halfBx = b->size.x * 0.5f,
+		halfBy = b->size.y * 0.5f,
+		dx = a->position.x - b->position.x,
+		px = (halfAx + halfBx) - qAbs_f(dx);
+	if (px <= 0.0f) return;
+	const float
+		dy = a->position.y - b->position.y,
+		py = (halfAy + halfBy) - qAbs_f(dy);
+	if (py <= 0.0f) return;
+	const float
+		invMassA = (!a->isStatic && a->mass > 0.0f) ? (1.0f / a->mass) : 0.0f,
+		invMassB = (!b->isStatic && b->mass > 0.0f) ? (1.0f / b->mass) : 0.0f,
+		invMassSum = invMassA + invMassB;
+	if (invMassSum <= 0.0f) return;
+	if (px < py) {
+		const float sign = qSign_f(dx), relVelX = (a->velocity.x - b->velocity.x) * sign;
+		a->position.x += px * sign * (invMassA / invMassSum);
+		b->position.x -= px * sign * (invMassB / invMassSum);
+		if ( relVelX < 0.0f) {
+			const float impulse = -relVelX / invMassSum;
+			a->velocity.x += impulse * invMassA * sign;
+			b->velocity.x -= impulse * invMassB * sign;
+		}
+	} else {
+		const float sign = qSign_f(dy), relVelY = (a->velocity.y - b->velocity.y) * sign;
+		a->position.y += py * sign * (invMassA / invMassSum);
+		b->position.y -= py * sign * (invMassB / invMassSum);
+		if (relVelY < 0.0f) {
+			const float impulse = -relVelY / invMassSum;
+			a->velocity.y += impulse * invMassA * sign;
+			b->velocity.y -= impulse * invMassB * sign;
+		}
+	}
+}
+state addPhysicBody2D(QePhysicBody2D* body) {
+	if (bodiesCount2D >= QENGINE_PHYSIC2D_OBJECT_COUNT) return false;
+	body->id = bodiesCount2D;
+	bodies2D[bodiesCount2D] = body;
+	print("[Physics 2D] Added new body! (id: %u)\n", bodiesCount2D);
+	bodiesCount2D++;
+	return true;
+}
+void modifyPhysicBody2D(QePhysicBody2D* b, const QePhysicModifyType t, const Vector2 v) {
+	if (!b) return;
+	if (b->isStatic || b->mass <= 0.0f) return;
+	switch (t) {
+		case Physic_Force:
+			b->velocity.x += (v.x / b->mass) * QENGINE_PHYSIC_FIXED_DELTA;
+			b->velocity.y += (v.y / b->mass) * QENGINE_PHYSIC_FIXED_DELTA;
+			return;
+		case Physic_Acceleration:
+			b->velocity.x += v.x * QENGINE_PHYSIC_FIXED_DELTA;
+			b->velocity.y += v.y * QENGINE_PHYSIC_FIXED_DELTA;
+			return;
+		case Physic_Impulse:
+			b->velocity.x += v.x / b->mass;
+			b->velocity.y += v.y / b->mass;
+			return;
+		case Physic_Velocity:
+			b->velocity.x += v.x;
+			b->velocity.y += v.y;
+			return;
+	}
+}
+static void updatePhysics2D() {
+	if (!bodiesCount2D) return;
+	for (uint i = 0; i < bodiesCount2D; i++) {
+		if (bodies2D[i]->isStatic) continue;
+		bodies2D[i]->velocity.x += bodies2D[i]->acceleration.x * QENGINE_PHYSIC_FIXED_DELTA;
+		bodies2D[i]->velocity.y += (bodies2D[i]->acceleration.y + QENGINE_PHYSIC_GRAVITY) * QENGINE_PHYSIC_FIXED_DELTA;
+		bodies2D[i]->position.x += bodies2D[i]->velocity.x * QENGINE_PHYSIC_FIXED_DELTA;
+		bodies2D[i]->position.y += bodies2D[i]->velocity.y * QENGINE_PHYSIC_FIXED_DELTA;
+		bodies2D[i]->acceleration.x = 0.0f;
+		bodies2D[i]->acceleration.y = 0.0f;
+	}
+	for (uint i = 0; i < bodiesCount2D; i++) for (uint j = i + 1; j < bodiesCount2D; j++) resolvePhysic2D(bodies2D[i], bodies2D[j]);
+}

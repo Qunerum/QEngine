@@ -2,31 +2,43 @@
 #define QENGINE_MAIN_H
 
 #include <stdint.h>
-#include <stddef.h>
 #include "../Data/PROJECT.h"
 
-#define QENGINE_VERSION_MAJOR 0
-#define QENGINE_VERSION_MINOR 5
-#define QENGINE_VERSION_PATCH 0
+#define QENGINE_VERSION_MAJOR    0
+#define QENGINE_VERSION_MINOR    6
+#define QENGINE_VERSION_PATCH    2
+#define QENGINE_VERSION_REVISION 7
+
+#define __STRINGIFY2(x) #x
+#define __STRINGIFY(x)  __STRINGIFY2(x)
+
+#define QENGINE_VERSION_STR  \
+__STRINGIFY(QENGINE_VERSION_MAJOR)    "." \
+__STRINGIFY(QENGINE_VERSION_MINOR)    "." \
+__STRINGIFY(QENGINE_VERSION_PATCH)    "." \
+__STRINGIFY(QENGINE_VERSION_REVISION)
 
 typedef enum { World, UI } qeDrawingMode;
 typedef enum { Top_Left, Top, Top_Right, Left, Center, Right, Bottom_Left, Bottom, Bottom_Right } qeAlignMode;
 // = = = = = TYPES = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = =
-typedef int64_t int64;
+typedef int64_t  int64;
 typedef uint64_t uint64;
-typedef int32_t int32;
+typedef int32_t  int32;
 typedef uint32_t uint32;
-typedef int16_t int16;
+typedef int16_t  int16;
 typedef uint16_t uint16;
-typedef int8_t int8;
-typedef uint8_t uint8;
-
-typedef uint32 uint;
-typedef uint8 byte;
-// = = = = = bools = = = = = = = = = = = = = = = = = = = =
+typedef int8_t   int8;
+typedef uint8_t  uint8;
+typedef uint32   uint;
+typedef uint8    byte;
+// = = = = = STATE = = = = = = = = = = = = = = = = = = = =
 typedef uint8 state;
-#define false 0
-#define true 1
+#ifndef false
+	#define false 0
+#endif
+#ifndef true
+	#define true 1
+#endif
 // = = = = = STRUCTURES = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = =
 // = = = = = Vector2 = = = = = = = = = = = = = = = = = = = =
 typedef struct { float x, y; } Vector2;
@@ -138,7 +150,8 @@ typedef struct {
 // = = = = = Scene = = = = = = = = = = = = = = = = = = = =
 typedef struct { void
 	(*init)(),
-	(*update)();
+	(*update)(),
+	(*fixedUpdate)();
 } Scene;
 // = = = = = COLOR = = = = = = = = = = = = = = = = = = = =
 typedef struct { byte r, g, b, a; } Color;
@@ -184,6 +197,8 @@ typedef struct { byte r, g, b, a; } Color;
 // = = = = = FUNCTIONS = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = =
 void print(const char* format, ...);
 state formatText(char* to, const uint length, const char* format, ...);
+
+double getDeltaTime();
 
 int initEngineProject(Scene mainScene);
 
@@ -515,7 +530,6 @@ static inline state qAABB2D(const Vector2 posA, const Vector2 sizeA, const Vecto
 	minBy = posB.y - sizeB.y * 0.5f, maxBy = posB.y + sizeB.y * 0.5f;
 	return (minAx < maxBx && maxAx > minBx && minAy < maxBy && maxAy > minBy);
 }
-
 // = = = = = Math on Vectors = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = =
 static inline Vector2 Vector2_Add(const Vector2 A, const Vector2 B) { return (Vector2){A.x + B.x, A.y + B.y}; }
 static inline Vector2 Vector2_Sub(const Vector2 A, const Vector2 B) { return (Vector2){A.x - B.x, A.y - B.y}; }
@@ -603,4 +617,31 @@ static inline void qReverse(char* text) {
 	}
 }
 #endif
+
+#if defined(QEngine_Physics2D) || defined (QEngine_Physics3D)
+	#ifndef QENGINE_PHYSIC_GRAVITY
+		#define QENGINE_PHYSIC_GRAVITY -981.0f
+	#endif
+	#ifndef QENGINE_PHYSIC_FIXED_DELTA
+		#define QENGINE_PHYSIC_FIXED_DELTA 0.02f
+	#endif
+	typedef enum { Physic_Force, Physic_Acceleration, Physic_Impulse, Physic_Velocity } QePhysicModifyType;
+#endif
+
+#ifdef QEngine_Physics2D
+#ifndef QENGINE_PHYSIC2D_OBJECT_COUNT
+	#define QENGINE_PHYSIC2D_OBJECT_COUNT 32
+#endif
+typedef struct {
+	uint    id;
+	Vector2 position, size, velocity, acceleration;
+	float   mass;
+	state   isStatic;
+} QePhysicBody2D;
+
+state addPhysicBody2D(QePhysicBody2D* body);
+void modifyPhysicBody2D(QePhysicBody2D* b, const QePhysicModifyType t, const Vector2 v);
+
+#endif
+
 #endif

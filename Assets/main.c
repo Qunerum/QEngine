@@ -4,28 +4,21 @@
 // #define QEngine_Memory
 // #define QEngine_IO
 // #define QEngine_Text
+#define QEngine_Physics2D
 #include "../Libs/QEngine.h"
 
-void init() { }
-void update() {
-	addPointLight(V3(2, 0, 2), 50, 1, Color_White);
-	static float r = 0.0f;
-	r += 0.5f;
-	drawBox(V3_Zero, V3(30, r, 0), V3(1, 0.5f, 1), Color_Red);
-	drawBox(V3(0, -1, 0), V3_Zero, V3(10, 0.1f, 10), Color_White);
-
-	const float spd = 0.25f;
-	static Vector3 cam = V3_Zero;
-	const Vector2 delta = Vector2_Mul(getMouseDelta(), spd);
-	cam.x = qClamp(cam.x + delta.y, -80.0f, 80.0f);
-	cam.y -= delta.x;
-	setCameraRot(cam);
-
-	static state isLocked = false;
-	if (onKeyDown(KEY_ESCAPE)) {
-		isLocked = !isLocked;
-		setCursorState(isLocked ? CURSOR_DISABLED : CURSOR_NORMAL);
-	}
+Vector2 pos = V2(0.0f, 150.0f), fPos = V2_Zero;
+const Vector2 size = V2(100.0f, 100.0f);
+void init() {
+	addPhysicBody2D(&pos, size, 10, false);
+	addPhysicBody2D(&fPos, V2(400, 20), 0, true);
 }
-const Scene mainScene = {init, update};
+void update() {
+	// 2D
+	drawRect(pos, size, Center, Color_Light_Magenta);
+	drawRect(fPos, V2(400, 20), Center, Color_Red);
+	if (getKeyState(KEY_LEFT)) pos.x -= 200 * getDeltaTime();
+	if (getKeyState(KEY_RIGHT)) pos.x += 200 * getDeltaTime();
+}
+const Scene mainScene = {init, update, NULL};
 int main() { return initEngineProject(mainScene); }
