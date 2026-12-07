@@ -330,49 +330,8 @@ void setCursorState(const CursorState state) { qgSetCursorState((QgCursorState)s
 // = = = = = PHYSICS 2D = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = =
 static QePhysicBody2D* bodies2D[QENGINE_PHYSIC2D_OBJECT_COUNT];
 static uint32 bodiesCount2D = 0;
-
-static void resolvePhysic2D(QePhysicBody2D* a, QePhysicBody2D* b) {
-	if (!a || !b || b == a) return;
-	if (a->isStatic && b->isStatic) return;
-	const float
-		halfAx = a->size.x * 0.5f,
-		halfAy = a->size.y * 0.5f,
-		halfBx = b->size.x * 0.5f,
-		halfBy = b->size.y * 0.5f,
-		dx = a->position.x - b->position.x,
-		px = (halfAx + halfBx) - qAbs_f(dx);
-	if (px <= 0.0f) return;
-	const float
-		dy = a->position.y - b->position.y,
-		py = (halfAy + halfBy) - qAbs_f(dy);
-	if (py <= 0.0f) return;
-	const float
-		invMassA = (!a->isStatic && a->mass > 0.0f) ? (1.0f / a->mass) : 0.0f,
-		invMassB = (!b->isStatic && b->mass > 0.0f) ? (1.0f / b->mass) : 0.0f,
-		invMassSum = invMassA + invMassB;
-	if (invMassSum <= 0.0f) return;
-	if (px < py) {
-		const float sign = qSign_f(dx), relVelX = (a->velocity.x - b->velocity.x) * sign;
-		a->position.x += px * sign * (invMassA / invMassSum);
-		b->position.x -= px * sign * (invMassB / invMassSum);
-		if ( relVelX < 0.0f) {
-			const float impulse = -relVelX / invMassSum;
-			a->velocity.x += impulse * invMassA * sign;
-			b->velocity.x -= impulse * invMassB * sign;
-		}
-	} else {
-		const float sign = qSign_f(dy), relVelY = (a->velocity.y - b->velocity.y) * sign;
-		a->position.y += py * sign * (invMassA / invMassSum);
-		b->position.y -= py * sign * (invMassB / invMassSum);
-		if (relVelY < 0.0f) {
-			const float impulse = -relVelY / invMassSum;
-			a->velocity.y += impulse * invMassA * sign;
-			b->velocity.y -= impulse * invMassB * sign;
-		}
-	}
-}
 state addPhysicBody2D(QePhysicBody2D* body) {
-	if (bodiesCount2D >= QENGINE_PHYSIC2D_OBJECT_COUNT) return false;
+	if (!body || bodiesCount2D >= QENGINE_PHYSIC2D_OBJECT_COUNT) return false;
 	body->id = bodiesCount2D;
 	bodies2D[bodiesCount2D] = body;
 	print("[Physics 2D] Added new body! (id: %u)\n", bodiesCount2D);
@@ -401,16 +360,85 @@ void modifyPhysicBody2D(QePhysicBody2D* b, const QePhysicModifyType t, const Vec
 			return;
 	}
 }
+
+static void resolvePhysic2D(QePhysicBody2D* a, QePhysicBody2D* b) {
+	if (!a || !b || b == a) return;
+	if (a->isStatic && b->isStatic) return;
+	const float
+		halfAx = a->size.x * 0.5f,
+		halfAy = a->size.y * 0.5f,
+		halfBx = b->size.x * 0.5f,
+		halfBy = b->size.y * 0.5f,
+		dx = a->position.x - b->position.x,
+		px = (halfAx + halfBx) - qAbs_f(dx);
+	if (px <= 0.0f) return;
+	const float
+		dy = a->position.y - b->position.y,
+		py = (halfAy + halfBy) - qAbs_f(dy);
+	if (py <= 0.0f) return;
+	const float
+		invMassA = (!a->isStatic && a->mass > 0.0f) ? (1.0f / a->mass) : 0.0f,
+		invMassB = (!b->isStatic && b->mass > 0.0f) ? (1.0f / b->mass) : 0.0f,
+		invMassSum = invMassA + invMassB;
+	if (invMassSum <= 0.0f) return;
+	const float
+		bounce = (a->bounciness > b->bounciness) ? a->bounciness : b->bounciness,
+		m = (a->friction + b->friction) * 0.5f;
+	if (px < py) {
+		const float sign = qSign_f(dx), relVelX = (a->velocity.x - b->velocity.x) * sign;
+		a->position.x += px * sign * (invMassA / invMassSum);
+		b->position.x -= px * sign * (invMassB / invMassSum);
+		float impulse = 0.0f;
+		if (relVelX < 0.0f) {
+			impulse = -(1.0f + bounce) * relVelX / invMassSum;
+			a->velocity.x += impulse * invMassA * sign;
+			b->velocity.x -= impulse * invMassB * sign;
+		}
+		if (m > 0.0f && impulse > 0.0f) {
+			const float relVelY = b->velocity.y - a->velocity.y, maxF = impulse * m;
+			float jt = relVelY / invMassSum;
+			if (jt > maxF) jt = maxF;
+			if (jt < -maxF) jt = -maxF;
+			a->velocity.y += jt * invMassA;
+			b->velocity.y += jt * invMassB;
+		}
+	} else {
+		const float sign = qSign_f(dy), relVelY = (a->velocity.y - b->velocity.y) * sign;
+		a->position.y += py * sign * (invMassA / invMassSum);
+		b->position.y -= py * sign * (invMassB / invMassSum);
+		float impulse = 0.0f;
+		if (relVelY < 0.0f) {
+			impulse = -(1.0f + bounce) * relVelY / invMassSum;
+			a->velocity.y += impulse * invMassA * sign;
+			b->velocity.y -= impulse * invMassB * sign;
+		}
+		if (m > 0.0f && impulse > 0.0f) {
+			const float relVelX = b->velocity.x - a->velocity.x, maxF = impulse * m;
+			float jt = relVelX / invMassSum;
+			if (jt > maxF) jt = maxF;
+			if (jt < -maxF) jt = -maxF;
+			a->velocity.x += jt * invMassA;
+			b->velocity.x += jt * invMassB;
+		}
+	}
+}
 static void updatePhysics2D() {
 	if (!bodiesCount2D) return;
 	for (uint i = 0; i < bodiesCount2D; i++) {
-		if (bodies2D[i]->isStatic) continue;
-		bodies2D[i]->velocity.x += bodies2D[i]->acceleration.x * QENGINE_PHYSIC_FIXED_DELTA;
-		bodies2D[i]->velocity.y += (bodies2D[i]->acceleration.y + QENGINE_PHYSIC_GRAVITY) * QENGINE_PHYSIC_FIXED_DELTA;
-		bodies2D[i]->position.x += bodies2D[i]->velocity.x * QENGINE_PHYSIC_FIXED_DELTA;
-		bodies2D[i]->position.y += bodies2D[i]->velocity.y * QENGINE_PHYSIC_FIXED_DELTA;
-		bodies2D[i]->acceleration.x = 0.0f;
-		bodies2D[i]->acceleration.y = 0.0f;
+		QePhysicBody2D* b = bodies2D[i];
+		if (!b || b->isStatic || b->mass <= 0.0f) continue;
+		b->velocity.x += b->acceleration.x * QENGINE_PHYSIC_FIXED_DELTA;
+		b->velocity.y += (b->acceleration.y + QENGINE_PHYSIC_GRAVITY * b->gravityMultiplier) * QENGINE_PHYSIC_FIXED_DELTA;
+		if (b->linearDrag > 0.0f) {
+			float d = 1.0f - b->linearDrag * QENGINE_PHYSIC_FIXED_DELTA;
+			if (d < 0.0f) d = 0.0f;
+			b->velocity.x *= d;
+			b->velocity.y *= d;
+		}
+		b->position.x += b->velocity.x * QENGINE_PHYSIC_FIXED_DELTA;
+		b->position.y += b->velocity.y * QENGINE_PHYSIC_FIXED_DELTA;
+		b->acceleration.x = 0.0f;
+		b->acceleration.y = 0.0f;
 	}
 	for (uint i = 0; i < bodiesCount2D; i++) for (uint j = i + 1; j < bodiesCount2D; j++) resolvePhysic2D(bodies2D[i], bodies2D[j]);
 }

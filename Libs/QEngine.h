@@ -5,9 +5,9 @@
 #include "../Data/PROJECT.h"
 
 #define QENGINE_VERSION_MAJOR    0
-#define QENGINE_VERSION_MINOR    6
-#define QENGINE_VERSION_PATCH    2
-#define QENGINE_VERSION_REVISION 7
+#define QENGINE_VERSION_MINOR    7
+#define QENGINE_VERSION_PATCH    0
+#define QENGINE_VERSION_REVISION 4
 
 #define __STRINGIFY2(x) #x
 #define __STRINGIFY(x)  __STRINGIFY2(x)
@@ -31,6 +31,9 @@ typedef int8_t   int8;
 typedef uint8_t  uint8;
 typedef uint32   uint;
 typedef uint8    byte;
+#ifndef NULL
+	#define NULL ((void *)0)
+#endif
 // = = = = = STATE = = = = = = = = = = = = = = = = = = = =
 typedef uint8 state;
 #ifndef false
@@ -618,6 +621,21 @@ static inline void qReverse(char* text) {
 }
 #endif
 
+#if defined(__clang__)
+	#define QE_PUSH_OVERRIDE_WARN _Pragma("clang diagnostic push") _Pragma("clang diagnostic ignored \"-Winitializer-overrides\"")
+	#define QE_POP_OVERRIDE_WARN _Pragma("clang diagnostic pop")
+#elif defined(__GNUC__)
+	#define QE_PUSH_OVERRIDE_WARN _Pragma("GCC diagnostic push") _Pragma("GCC diagnostic ignored \"-Woverride-init\"")
+	#define QE_POP_OVERRIDE_WARN _Pragma("GCC diagnostic pop")
+#elif defined(_MSC_VER)
+	#define QE_PUSH_OVERRIDE_WARN __pragma(warning(push)) __pragma(warning(disable : 4116))
+	#define QE_POP_OVERRIDE_WARN __pragma(warning(pop))
+#else
+	#define QE_PUSH_OVERRIDE_WARN
+	#define QE_POP_OVERRIDE_WARN
+#endif
+
+#define QEngine_Physics2D
 #if defined(QEngine_Physics2D) || defined (QEngine_Physics3D)
 	#ifndef QENGINE_PHYSIC_GRAVITY
 		#define QENGINE_PHYSIC_GRAVITY -981.0f
@@ -632,15 +650,40 @@ static inline void qReverse(char* text) {
 #ifndef QENGINE_PHYSIC2D_OBJECT_COUNT
 	#define QENGINE_PHYSIC2D_OBJECT_COUNT 32
 #endif
-typedef struct {
-	uint    id;
-	Vector2 position, size, velocity, acceleration;
-	float   mass;
-	state   isStatic;
+typedef struct __attribute__((__packed__)) {
+	uint id;
+	Vector2
+		position,
+		size,
+		velocity,
+		acceleration;
+	float
+		mass,
+		gravityMultiplier,
+		linearDrag,
+		friction,
+		bounciness;
+	state isStatic;
 } QePhysicBody2D;
+#define PhysicBody2D(name, ...) QE_PUSH_OVERRIDE_WARN \
+QePhysicBody2D name = (QePhysicBody2D){ \
+	.position = V2_Zero, \
+	.size = V2(100.0f, 100.0f), \
+	.velocity = V2_Zero, \
+	.acceleration = V2_Zero, \
+	.mass = 10.0f, \
+	.gravityMultiplier = 1.0f, \
+	.linearDrag = 0.0f, \
+	.friction = 0.2f, \
+	.bounciness = 0.0f, \
+	.isStatic = false, \
+	##__VA_ARGS__ \
+}; QE_POP_OVERRIDE_WARN
 
 state addPhysicBody2D(QePhysicBody2D* body);
 void modifyPhysicBody2D(QePhysicBody2D* b, const QePhysicModifyType t, const Vector2 v);
+
+
 
 #endif
 

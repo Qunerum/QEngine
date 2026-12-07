@@ -7,18 +7,27 @@
 #define QEngine_Physics2D
 #include "../Libs/QEngine.h"
 
-Vector2 pos = V2(0.0f, 150.0f), fPos = V2_Zero;
-const Vector2 size = V2(100.0f, 100.0f);
+PhysicBody2D(body,
+	.position = V2(0.0f, 200.0f),
+	.size = V2(100.0f, 100.0f),
+	.mass = 10.0f,
+	.bounciness = 0.4f
+)
+PhysicBody2D(flr,
+	.position = V2(0.0f, -300.0f),
+	.size = V2(1000.0f, 20.0f),
+	.isStatic = true
+)
 void init() {
-	addPhysicBody2D(&pos, size, 10, false);
-	addPhysicBody2D(&fPos, V2(400, 20), 0, true);
+	addPhysicBody2D(&body);
+	addPhysicBody2D(&flr);
 }
 void update() {
-	// 2D
-	drawRect(pos, size, Center, Color_Light_Magenta);
-	drawRect(fPos, V2(400, 20), Center, Color_Red);
-	if (getKeyState(KEY_LEFT)) pos.x -= 200 * getDeltaTime();
-	if (getKeyState(KEY_RIGHT)) pos.x += 200 * getDeltaTime();
+	drawRect(body.position, body.size, Center, Color_Light_Magenta);
+	drawRect(flr.position, flr.size, Center, Color_Red);
+	if (getKeyState(KEY_A)) modifyPhysicBody2D(&body, Physic_Velocity, V2(-5.0f));
+	if (getKeyState(KEY_D)) modifyPhysicBody2D(&body, Physic_Velocity, V2(5.0f));
+	if (onKeyDown(KEY_SPACE)) modifyPhysicBody2D(&body, Physic_Impulse, V2(0.0f, 5000.0f));
 }
 const Scene mainScene = {init, update, NULL};
 int main() { return initEngineProject(mainScene); }
