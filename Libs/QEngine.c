@@ -131,14 +131,15 @@ static char qinput[MAX_INPUT + 1];
 static uint inputLen = 0, userMax = MAX_INPUT;
 static Vector2 prevMP = V2_Zero, deltaMP = V2_Zero;
 static Camera _camera = (Camera){V3_Zero, V3_Zero, 60};
-static double lastTime = 0.0, physicTimer = 0.0, deltaTime = 0.0;
+static double timer = 0.0, lastTime = 0.0, physicTimer = 0.0, deltaTime = 0.0;
 
+double getTime() { return timer; }
 double getDeltaTime() { return deltaTime; }
 
 static void qeInit() {
 	print("Application was made in QEngine v%i.%i.%i\n", QENGINE_VERSION_MAJOR, QENGINE_VERSION_MINOR, QENGINE_VERSION_PATCH);
-	if (actualScene.init) actualScene.init();
 	lastTime = getTimeSec();
+	if (actualScene.init) actualScene.init();
 }
 static void updatePhysics2D();
 static void qeUpdate() {
@@ -163,7 +164,9 @@ static void qeUpdate() {
 	}
 	const double curTime = getTimeSec();
 	deltaTime = curTime - lastTime;
+	if (deltaTime < 0.0) deltaTime = 0.0;
 	lastTime = curTime;
+	timer += deltaTime;
 
 	const Vector2 mp = getCursorPosition();
 	deltaMP = Vector2_Sub(mp, prevMP);
@@ -330,6 +333,7 @@ void setCursorState(const CursorState state) { qgSetCursorState((QgCursorState)s
 // = = = = = PHYSICS 2D = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = =
 static QePhysicBody2D* bodies2D[QENGINE_PHYSIC2D_OBJECT_COUNT];
 static uint32 bodiesCount2D = 0;
+
 state addPhysicBody2D(QePhysicBody2D* body) {
 	if (!body || bodiesCount2D >= QENGINE_PHYSIC2D_OBJECT_COUNT) return false;
 	body->id = bodiesCount2D;
@@ -418,7 +422,7 @@ static void resolvePhysic2D(QePhysicBody2D* a, QePhysicBody2D* b) {
 			if (jt > maxF) jt = maxF;
 			if (jt < -maxF) jt = -maxF;
 			a->velocity.x += jt * invMassA;
-			b->velocity.x += jt * invMassB;
+			b->velocity.x -= jt * invMassB;
 		}
 	}
 }
@@ -441,4 +445,86 @@ static void updatePhysics2D() {
 		b->acceleration.y = 0.0f;
 	}
 	for (uint i = 0; i < bodiesCount2D; i++) for (uint j = i + 1; j < bodiesCount2D; j++) resolvePhysic2D(bodies2D[i], bodies2D[j]);
+}
+
+void raycast2D(QeRaycastHit2D* hit, const Vector2 origin, const Vector2 dir, const float maxDist, const uint32 ignoreId) {
+	if (!hit) return;
+	hit->hit = false;
+	hit->distance = maxDist > 0.0f ? maxDist : 0.0f;
+	hit->point = origin;
+	hit->normal = V2_Zero;
+	hit->body = NULL;
+	if (maxDist <= 0.0f) return;
+	const float lenSq = dir.x * dir.x + dir.y * dir.y;
+	if (lenSq <= 1e-8f) return;
+	const float
+		invLen = 1.0f / qSqrt(lenSq),
+		dx = dir.x * invLen,
+		dy = dir.y * invLen;
+	hit->point = V2(origin.x + dx * maxDist, origin.y + dy * maxDist);
+	float bestT = maxDist;
+	for (uint32 i = 0; i < bodiesCount2D; i++) {
+		QePhysicBody2D* b = bodies2D[i];
+		if (!b || b->id == ignoreId) continue;
+		const float
+			halfW = b->size.x * 0.5f,
+			halfH = b->size.y * 0.5f,
+			minX = b->position.x - halfW,
+			maxX = b->position.x + halfW,
+			minY = b->position.y - halfH,
+			maxY = b->position.y + halfH;
+		float
+			tMin = 0.0f,
+			tMax = bestT,
+			hitNx = 0.0f,
+			hitNy = 0.0f;
+		if (qAbs_f(dx) <= 1e-8f) { if (origin.x < minX || origin.x > maxX) continue; }
+		else {
+			const float invDx = 1.0f / dx;
+			float
+				t1 = (minX - origin.x) * invDx,
+				t2 = (maxX - origin.x) * invDx,
+				nx = -1.0f;
+			if (t1 > t2) {
+				float tmp = t1; t1 = t2; t2 = tmp;
+				nx = 1.0f;
+			}
+			if (t1 > tMin) {
+				tMin = t1;
+				hitNx = nx;
+				hitNy = 0.0f;
+			}
+			if (t2 < tMax) tMax = t2;
+			if (tMin > tMax) continue;
+		}
+		if (qAbs_f(dy) <= 1e-8f) { if (origin.y < minY || origin.y > maxY) continue; }
+		else {
+			const float invDy = 1.0f / dy;
+			float
+				t1 = (minY - origin.y) * invDy,
+				t2 = (maxY - origin.y) * invDy,
+				ny = -1.0f;
+			if (t1 > t2) {
+				const float tmp = t1;
+				t1 = t2;
+				t2 = tmp;
+				ny = 1.0f;
+			}
+			if (t1 > tMin) {
+				tMin = t1;
+				hitNx = 0.0f;
+				hitNy = ny;
+			}
+			if (t2 < tMax) tMax = t2;
+			if (tMin > tMax) continue;
+		}
+		if (tMin >= 0.0f && tMin < bestT) {
+			bestT = tMin;
+			hit->hit = true;
+			hit->distance = tMin;
+			hit->point = V2(origin.x + dx * tMin, origin.y + dy * tMin);
+			hit->normal = V2(hitNx, hitNy);
+			hit->body = b;
+		}
+	}
 }

@@ -5,9 +5,9 @@
 #include "../Data/PROJECT.h"
 
 #define QENGINE_VERSION_MAJOR    0
-#define QENGINE_VERSION_MINOR    7
-#define QENGINE_VERSION_PATCH    1
-#define QENGINE_VERSION_REVISION 0
+#define QENGINE_VERSION_MINOR    8
+#define QENGINE_VERSION_PATCH    0
+#define QENGINE_VERSION_REVISION 28
 
 #define __STRINGIFY2(x) #x
 #define __STRINGIFY(x)  __STRINGIFY2(x)
@@ -201,6 +201,7 @@ typedef struct { byte r, g, b, a; } Color;
 void print(const char* format, ...);
 state formatText(char* to, const uint length, const char* format, ...);
 
+double getTime();
 double getDeltaTime();
 
 int initEngineProject(Scene mainScene);
@@ -635,13 +636,13 @@ static inline void qReverse(char* text) {
 	#define QE_POP_OVERRIDE_WARN
 #endif
 
-#define QEngine_Physics2D
+// #define QEngine_Physics2D
 #if defined(QEngine_Physics2D) || defined (QEngine_Physics3D)
 	#ifndef QENGINE_PHYSIC_GRAVITY
 		#define QENGINE_PHYSIC_GRAVITY -981.0f
 	#endif
 	#ifndef QENGINE_PHYSIC_FIXED_DELTA
-		#define QENGINE_PHYSIC_FIXED_DELTA 0.02f
+		#define QENGINE_PHYSIC_FIXED_DELTA 0.02
 	#endif
 	typedef enum { Physic_Force, Physic_Acceleration, Physic_Impulse, Physic_Velocity } QePhysicModifyType;
 #endif
@@ -651,7 +652,7 @@ static inline void qReverse(char* text) {
 	#define QENGINE_PHYSIC2D_OBJECT_COUNT 32
 #endif
 typedef struct __attribute__((__packed__)) {
-	uint id;
+	uint32 id;
 	Vector2
 		position,
 		size,
@@ -683,7 +684,14 @@ QePhysicBody2D name = (QePhysicBody2D){ \
 state addPhysicBody2D(QePhysicBody2D* body);
 void modifyPhysicBody2D(QePhysicBody2D* b, const QePhysicModifyType t, const Vector2 v);
 
+typedef struct __attribute__((__packed__)) {
+	state hit;
+	float distance;
+	Vector2 point, normal;
+	QePhysicBody2D* body;
+} QeRaycastHit2D;
 
+void raycast2D(QeRaycastHit2D* hit, const Vector2 origin, const Vector2 dir, const float maxDist, const uint32 ignoreId);
 
 #endif
 
