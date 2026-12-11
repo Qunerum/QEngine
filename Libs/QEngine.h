@@ -7,7 +7,7 @@
 #define QENGINE_VERSION_MAJOR    0
 #define QENGINE_VERSION_MINOR    8
 #define QENGINE_VERSION_PATCH    0
-#define QENGINE_VERSION_REVISION 28
+#define QENGINE_VERSION_REVISION 29
 
 #define __STRINGIFY2(x) #x
 #define __STRINGIFY(x)  __STRINGIFY2(x)
@@ -201,9 +201,6 @@ typedef struct { byte r, g, b, a; } Color;
 void print(const char* format, ...);
 state formatText(char* to, const uint length, const char* format, ...);
 
-double getTime();
-double getDeltaTime();
-
 int initEngineProject(Scene mainScene);
 
 uint getWidth();
@@ -237,6 +234,14 @@ void drawCylinder(const Vector3 position, const Vector3 rotation, const Vector2 
 void drawHemisphere(const Vector3 position, const Vector3 rotation, const float radius, const uint rings, const uint sectors, const Color color);
 void drawSphere(const Vector3 position, const Vector3 rotation, const float radius, const uint rings, const uint sectors, const Color color);
 void drawCapsule(const Vector3 position, const Vector3 rotation, const Vector2 radiusAndHeight, const uint rings, const uint sectors, const Color color);
+
+#define QEngine_Time
+#ifdef QEngine_Time
+double getTime();
+double getDeltaTime();
+double getRandom();
+
+#endif
 
 #ifdef QEngine_Audio
 void convertAudio(const char* qsr_path, const char* qs_path);
@@ -311,7 +316,7 @@ void setCursorState(const CursorState state);
 
 #ifdef QEngine_Math
 #define PI 3.14159265358979323846f
-#define HALF_PI PI * 0.5f
+#define HALF_PI (PI * 0.5f)
 
 float qSin_asm(const float rad);
 float qCos_asm(const float rad);

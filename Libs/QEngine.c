@@ -9,6 +9,7 @@
 #undef Vector2
 #undef Vector3
 
+#define QEngine_Time
 #define QEngine_Input
 #define QEngine_Math
 #define QEngine_Memory
@@ -132,9 +133,6 @@ static uint inputLen = 0, userMax = MAX_INPUT;
 static Vector2 prevMP = V2_Zero, deltaMP = V2_Zero;
 static Camera _camera = (Camera){V3_Zero, V3_Zero, 60};
 static double timer = 0.0, lastTime = 0.0, physicTimer = 0.0, deltaTime = 0.0;
-
-double getTime() { return timer; }
-double getDeltaTime() { return deltaTime; }
 
 static void qeInit() {
 	print("Application was made in QEngine v%i.%i.%i\n", QENGINE_VERSION_MAJOR, QENGINE_VERSION_MINOR, QENGINE_VERSION_PATCH);
@@ -277,6 +275,17 @@ void drawSphere(const Vector3 position, const Vector3 rotation, const float radi
 void drawCapsule(const Vector3 position, const Vector3 rotation, const Vector2 radiusAndHeight, const uint rings, const uint sectors, const Color color) {
 	setRot(position, rotation);
 	qgAddCapsule(*(QV3*)&position, *(QV2*)&radiusAndHeight, rings, sectors, vte(color));
+}
+// = = = = = TIME = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = =
+double getTime() { return timer; }
+double getDeltaTime() { return deltaTime; }
+double getRandom() { return
+	timer *
+	(deltaTime * 5.2137) *
+	lastTime / 0.12345f *
+	((uint8)timer % 3 ? 0.18923f : 91.1634f) *
+	((uint8)timer % 18 ? 63.78923f : 0.41824f) *
+	((uint8)lastTime % 12 ? 122.18923f : 0.2812f);
 }
 // = = = = = AUDIO = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = = =
 void convertAudio(const char* qsr_path, const char* qs_path) { qsConvert(qsr_path, qs_path); }

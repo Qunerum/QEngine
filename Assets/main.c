@@ -1,10 +1,11 @@
-// #define QEngine_Audio
-#define QEngine_Input
-// #define QEngine_Math
-// #define QEngine_Memory
-// #define QEngine_IO
-// #define QEngine_Text
-#define QEngine_Physics2D
+//	#define QEngine_Time
+//	#define QEngine_Audio
+	#define QEngine_Input
+//	#define QEngine_Math
+//	#define QEngine_Memory
+//	#define QEngine_IO
+//	#define QEngine_Text
+	#define QEngine_Physics2D
 #include "../Libs/QEngine.h"
 
 PhysicBody2D(body,
@@ -42,7 +43,7 @@ void update() {
 
 	raycast2D(&hit, body.position, V2_Right, 300.0f, 0);
 	p = hit.point;
-	if (hit.hit && hit.body) print("%.2lf > %u (%.2f, %.2f)\n", getTime(), hit.body->id, hit.point.x, hit.point.y);
+	if (onKeyDown(KEY_E)) print("%.16f\n", getRandom());
 
 	setLayer(1);
 	drawCircle(p, 6, 10, Center, Color_White);
